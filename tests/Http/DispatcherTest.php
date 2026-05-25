@@ -10,6 +10,7 @@ use Velt\Http\Request;
 use Velt\Http\Response;
 use Velt\Http\ResponseInterface;
 use Velt\Http\Router;
+use Velt\Kernel\Contracts\ContainerInterface;
 
 class DispatcherTest extends TestCase
 {
@@ -111,7 +112,7 @@ class DispatcherTest extends TestCase
 	}
 }
 
-class FakeContainer
+class FakeContainer implements ContainerInterface
 {
 	/** @var array<string, object> */
 	private array $entries;
@@ -130,6 +131,23 @@ class FakeContainer
 	public function get(string $id): object
 	{
 		return $this->entries[$id];
+	}
+
+	public function bind(string $id, callable|string $resolver): void
+	{
+	}
+
+	public function singleton(string $id, callable|string $resolver): void
+	{
+	}
+
+	public function instance(string $id, object $instance): void
+	{
+		$this->entries[$id] = $instance;
+	}
+
+	public function alias(string $abstract, string $alias): void
+	{
 	}
 }
 

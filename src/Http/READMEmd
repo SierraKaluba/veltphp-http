@@ -107,7 +107,7 @@ Uniformiser les retours des controllers et transformer les exceptions HTTP en re
   - Convertit `ResponseInterface` directement
   - Convertit `array` en JSON pour les routes API
   - Convertit `string` ou `RenderableInterface` en HTML
-  - Convertit `JsonableInterface` en JSON pour les routes API
+  - Convertit `JsonableInterface` en JSON pour les routes API (array ou string JSON)
   - Transforme les exceptions en responses HTML ou JSON
 
 ## Exemple d'utilisation
@@ -152,3 +152,34 @@ $csrf = new CsrfTokenManager($store);
 $token = $csrf->token();
 $field = $csrf->field();
 ```
+
+# Issue 08 - HttpServiceProvider (Integration Kernel)
+
+## Objectif
+Brancher le package HTTP au kernel sans modifier le kernel.
+
+## Contenu livre
+- `HttpServiceProvider` (src/Http/Integration/HttpServiceProvider.php) :
+  - Enregistre les bindings HTTP dans le container
+  - Reutilise le `ExceptionHandlerInterface` du kernel pour normaliser les erreurs
+  - Utilise le `EventDispatcherInterface` pour emettre des evenements HTTP
+  - Fournit des aliases vers `app`, `config`, `env`, `events`, `exceptions`
+
+## Bindings
+- `Router` en singleton
+- `ResponseFactory` en singleton (avec ExceptionHandler)
+- `Request` bind sur `Request::capture()`
+- `Dispatcher` bind avec container + events
+
+## Exemple d'utilisation
+```php
+use Velt\Http\Integration\HttpServiceProvider;
+
+$app = new Application($basePath);
+$app->registerProvider(HttpServiceProvider::class);
+$app->boot();
+
+$request = $app->container()->get(Request::class);
+$dispatcher = $app->container()->get(Dispatcher::class);
+$response = $dispatcher->dispatch($request);
+$response->send();

@@ -3,9 +3,16 @@
 namespace Velt\Http;
 
 use Throwable;
+use Velt\Kernel\Contracts\ArrayableInterface;
+use Velt\Kernel\Contracts\ExceptionHandlerInterface;
 
 class ResponseFactory
 {
+	public function __construct(
+		private readonly ?ExceptionHandlerInterface $exceptionHandler = null
+	) {
+	}
+
 	public function fromResult(mixed $result, bool $isApiRoute): ResponseInterface
 	{
 		if ($result instanceof ResponseInterface) {
@@ -13,7 +20,17 @@ class ResponseFactory
 		}
 
 		if ($result instanceof JsonableInterface && $isApiRoute) {
-			return JsonResponse::json($result->toJson());
+			$payload = $result->toJson();
+
+			return new Response(
+				$payload,
+				200,
+				['Content-Type' => 'application/json']
+			);
+		}
+
+		if ($result instanceof ArrayableInterface && $isApiRoute) {
+			return JsonResponse::json($result->toArray());
 		}
 
 		if (is_array($result) && $isApiRoute) {
@@ -43,7 +60,21 @@ class ResponseFactory
 				: $this->defaultMessage($status);
 		}
 
-		if ($isApiRoute) {
+		if ($this->exceptionHandler !== null) {
+			$this->exceptionHandler->report($exception);
+			$payload = $this->exceptionHandler->render($exception, [
+				'is_api' => $isApiRoute,
+				'status' => $status,
+			]);
+
+			if ($isApiRoute) {
+				return JsonResponse::json($payload, $status);
+			}
+
+			if (isset($payload['message']) && is_string($payload['message'])) {
+				$message = $payload['message'];
+			}
+		} elseif ($isApiRoute) {
 			return JsonResponse::json(['error' => $message], $status);
 		}
 

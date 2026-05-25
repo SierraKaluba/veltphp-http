@@ -2,7 +2,8 @@
 
 namespace Velt\Http;
 
-interface RenderableInterface
+use Velt\Kernel\Contracts\RenderableInterface as KernelRenderableInterface;
+
+interface RenderableInterface extends KernelRenderableInterface
 {
-    public function render(): string;
 }

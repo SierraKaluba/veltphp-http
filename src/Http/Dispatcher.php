@@ -3,26 +3,53 @@
 namespace Velt\Http;
 
 use Throwable;
+use Velt\Kernel\Contracts\ContainerInterface;
+use Velt\Kernel\Contracts\EventDispatcherInterface;
+use Velt\Kernel\Contracts\ExceptionHandlerInterface;
 
 class Dispatcher
 {
 	private Router $router;
-	private ?object $container;
+	private ?ContainerInterface $container;
 	private ResponseFactory $responseFactory;
+	private ?EventDispatcherInterface $events;
 
 	public function __construct(
 		Router $router,
-		?object $container = null,
-		?ResponseFactory $responseFactory = null
+		?ContainerInterface $container = null,
+		?ResponseFactory $responseFactory = null,
+		?EventDispatcherInterface $events = null
 	) {
 		$this->router = $router;
 		$this->container = $container;
-		$this->responseFactory = $responseFactory ?? new ResponseFactory();
+		if ($events !== null) {
+			$this->events = $events;
+		} elseif ($this->container !== null && $this->container->has(EventDispatcherInterface::class)) {
+			$this->events = $this->container->get(EventDispatcherInterface::class);
+		} else {
+			$this->events = null;
+		}
+
+		if ($responseFactory !== null) {
+			$this->responseFactory = $responseFactory;
+			return;
+		}
+
+		$exceptionHandler = null;
+		if ($this->container !== null && $this->container->has(ExceptionHandlerInterface::class)) {
+			$exceptionHandler = $this->container->get(ExceptionHandlerInterface::class);
+		}
+
+		$this->responseFactory = new ResponseFactory($exceptionHandler);
 	}
 
 	public function dispatch(Request $request): ResponseInterface
 	{
 		$isApi = str_starts_with($request->path(), '/api');
+
+		if ($this->events !== null) {
+			$this->events->dispatch('http.request.received', $request);
+		}
 
 		try {
 			$match = $this->router->match($request);
@@ -42,8 +69,18 @@ class Dispatcher
 				fn (mixed $middleware) => $this->resolveMiddleware($middleware)
 			);
 
-			return $pipeline->handle($request);
+			$response = $pipeline->handle($request);
+
+			if ($this->events !== null) {
+				$this->events->dispatch('http.response.ready', $response);
+			}
+
+			return $response;
 		} catch (Throwable $exception) {
+			if ($this->events !== null) {
+				$this->events->dispatch('http.exception', $exception);
+			}
+
 			return $this->responseFactory->fromException($exception, $isApi);
 		}
 	}
@@ -81,14 +118,8 @@ class Dispatcher
 
 	private function resolveClass(string $class): object
 	{
-		if ($this->container !== null) {
-			if (method_exists($this->container, 'has') && $this->container->has($class)) {
-				return $this->container->get($class);
-			}
-
-			if (method_exists($this->container, 'get')) {
-				return $this->container->get($class);
-			}
+		if ($this->container !== null && $this->container->has($class)) {
+			return $this->container->get($class);
 		}
 
 		return new $class();

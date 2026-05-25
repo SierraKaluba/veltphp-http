@@ -1,5 +1,7 @@
 <?php
 
+namespace Velt\Http\Tests;
+
 use PHPUnit\Framework\TestCase;
 use Velt\Http\Response;
 use Velt\Http\JsonResponse;

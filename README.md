@@ -1,54 +1,202 @@
-# Sous-module 02 - HTTP Routing
+# Velt HTTP
 
-## Mission
+`velt/http` is the web transport layer for Velt applications. It provides requests, responses, JSON responses, routing, controller dispatch, middleware pipelines, response normalization, sessions and CSRF foundations while relying on `velt/kernel` for application services.
 
-Ce sous-module fournit la couche HTTP minimale de Velt : requetes, reponses, routeur, dispatch et middleware simple.
+> Status: alpha. Routing and dispatch are functional; production hardening for proxies, uploads, streaming, rate limiting and security policy remains tracked in the repository milestone.
 
-Il doit permettre au MVP de servir une page Web, une response JSON et les endpoints de preview.
+## Installation
 
-Apres audit, HTTP doit aussi poser des contrats solides pour que le framework puisse evoluer vers redirect, stream, file download, erreurs JSON/HTML et middleware propre. Le Module 1 n'implemente pas tout, mais il doit definir les points d'extension maintenant.
+```bash
+composer require velt/http:^0.1
+```
 
-## Perimetre
+Requirements: PHP 8.2+ and `velt/kernel`.
 
-Inclus :
+## Register the HTTP layer
 
-- `Request`
-- `Response`
-- `JsonResponse`
-- `ResponseInterface`
-- `ResponsableInterface` ou normalizer equivalent ;
-- `Router`
-- routes GET/POST ;
-- parametres dynamiques comme `/api/preview/{id}` ;
-- pipeline middleware explicite ;
-- session minimale pour CSRF si `Form::csrf()` est expose par UI ;
-- erreurs HTTP propres en HTML ou JSON.
+```php
+<?php
 
-Exclus :
+use Velt\Http\Integration\HttpServiceProvider;
+use Velt\Kernel\Application;
 
-- ORM ;
-- moteur UI ;
-- serveur Web avance ;
-- authentification complete.
+$app = new Application(dirname(__DIR__));
+$app->registerProvider(HttpServiceProvider::class);
+$app->boot();
+```
 
-## Comment tester sans UI, Preview ou Database
+The service provider connects HTTP services to the application container without moving HTTP behavior into the kernel.
 
-HTTP doit se tester avec des handlers fake.
+## Define routes
 
-- Pour tester une page UI sans `veltphp/ui`, creer une classe fake qui implemente `RenderableInterface` et retourne une string HTML.
-- Pour tester un retour JSON, utiliser un tableau PHP simple et verifier le header `Content-Type`.
-- Pour tester le pipeline, creer deux middlewares fake qui ajoutent un header ou bloquent la requete.
-- Pour tester les erreurs, forcer une route absente, une methode non autorisee et une exception controller.
-- Pour tester CSRF sans module session complet, utiliser un `SessionStoreInterface` fake en memoire.
+```php
+<?php
 
-Le module HTTP ne doit pas importer les composants UI reels dans ses tests unitaires. L'integration avec UI se fait dans les tests du sous-module 07.
+use App\Users\Controllers\UserController;
+use Velt\Http\JsonResponse;
+use Velt\Http\Router;
 
-## Issues
+return static function (Router $router): void {
+    $router->get('/', static fn (): string => 'Velt');
 
-- [Issue 01 - Creer Request et Response](issues/01-creer-request-response.md)
-- [Issue 02 - Implementer le routeur MVP](issues/02-implementer-routeur-mvp.md)
-- [Issue 03 - Ajouter middleware et dispatch controller](issues/03-ajouter-middleware-dispatch-controller.md)
-- [Issue 04 - Normaliser les retours controller et erreurs HTTP](issues/04-normaliser-retours-controller-erreurs-http.md)
-- [Issue 05 - Definir ResponseInterface et types de response futurs](issues/05-definir-responseinterface-types-response.md)
-- [Issue 06 - Implementer Pipeline middleware explicite](issues/06-implementer-pipeline-middleware-explicite.md)
-- [Issue 07 - Ajouter session et CSRF minimal](issues/07-session-csrf-minimal.md)
+    $router->get('/api/users/{id}', [UserController::class, 'show']);
+
+    $router->post('/api/users', static fn (): JsonResponse =>
+        JsonResponse::json(['created' => true], 201)
+    );
+};
+```
+
+Routes support parameter matching and route-specific middleware. A route under `/api` is treated as an API route by the current response normalization logic.
+
+## Request API
+
+```php
+$request->method();
+$request->path();
+$request->query('page', 1);
+$request->input('email');
+$request->queries();
+$request->inputs();
+$request->header('content-type');
+$request->allHeaders();
+$request->isGet();
+$request->isPost();
+```
+
+Requests normalize method, path, query/input collections and headers. Application validation must still enforce domain rules and reject unexpected values.
+
+## Responses
+
+```php
+use Velt\Http\Response;
+use Velt\Http\JsonResponse;
+
+$html = new Response('<h1>Hello</h1>', 200, [
+    'Content-Type' => 'text/html; charset=utf-8',
+]);
+
+$json = JsonResponse::json([
+    'data' => ['id' => 10],
+], 200);
+```
+
+`ResponseInterface` exposes status, headers, body and send behavior. `ResponseFactory` converts controller results and exceptions into consistent web or API responses. Controllers can return response objects, renderable values, JSON-compatible values or supported primitives.
+
+## Controller dispatch
+
+```php
+final class UserController
+{
+    public function show(Request $request, string $id): JsonResponse
+    {
+        return JsonResponse::json([
+            'data' => ['id' => $id],
+        ]);
+    }
+}
+```
+
+The dispatcher matches the route, resolves controller instances through the container, passes route parameters and sends the result through the response factory.
+
+## Middleware
+
+```php
+use Velt\Http\MiddlewareInterface;
+use Velt\Http\Request;
+use Velt\Http\ResponseInterface;
+
+final class RequestIdMiddleware implements MiddlewareInterface
+{
+    public function handle(Request $request, callable $next): ResponseInterface
+    {
+        $response = $next($request);
+
+        return $response->header('X-Request-Id', bin2hex(random_bytes(8)));
+    }
+}
+
+$route->middleware(RequestIdMiddleware::class);
+```
+
+`Pipeline` executes middleware in declared order and terminates at the route handler. Middleware should return a response and avoid hidden global state.
+
+## Sessions and CSRF
+
+`SessionStoreInterface` supports get, set, has and remove. `PhpSessionStore` adapts PHP sessions. `CsrfTokenManager` creates, renders and validates CSRF tokens:
+
+```php
+$token = $csrf->token();
+echo $csrf->field();
+
+if (!$csrf->validateRequest($request)) {
+    throw new HttpException(419, 'CSRF token mismatch.');
+}
+```
+
+Production applications must configure secure cookie attributes, HTTPS, session rotation and storage appropriate for their deployment. CSRF protects state-changing browser requests; API authentication requires a separate policy.
+
+## Error behavior
+
+`HttpException` carries an HTTP status code. The response factory distinguishes API and web error formats. In production, diagnostics must never disclose stack traces, source paths, request secrets or database credentials.
+
+Recommended API envelope:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "resource_not_found",
+    "message": "The requested resource does not exist."
+  }
+}
+```
+
+## Front controller example
+
+```php
+<?php
+
+use Velt\Http\Dispatcher;
+use Velt\Http\Request;
+
+$kernel = require dirname(__DIR__) . '/bootstrap/app.php';
+
+/** @var Dispatcher $dispatcher */
+$dispatcher = $kernel['dispatcher'];
+$response = $dispatcher->dispatch(Request::capture());
+$response->send();
+```
+
+## Current production checklist
+
+Before Velt HTTP is considered stable, the project is completing:
+
+- trusted proxy and host validation;
+- CORS policy and preflight handling;
+- upload and stream contracts;
+- request/body/header size limits;
+- secure cookie/session defaults and identifier rotation;
+- rate limiting and resource protection;
+- content-negotiated error rendering;
+- malformed input, CRLF, traversal and fuzz tests;
+- concurrency and long-running runtime state isolation.
+
+The native Android bridge does not use HTTP internally. HTTP remains a web and development-preview adapter, not a substitute for JNI.
+
+## Testing
+
+```bash
+composer install
+vendor/bin/phpunit
+```
+
+The suite covers request accessors, responses, routing, dispatch, middleware pipeline and CSRF behavior. New features must include success and failure cases plus security-focused regression tests.
+
+## Contributing
+
+Keep transport behavior in this repository and application/domain behavior outside it. Public changes require updated examples, stable error contracts and compatibility evidence with the kernel and skeleton.
+
+## License
+
+MIT

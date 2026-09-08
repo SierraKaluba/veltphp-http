@@ -50,7 +50,8 @@ class CsrfTokenManager
 	 */
 	public function validateRequest(Request $request): bool
 	{
-		if (!$request->isPost()) {
+		$method = strtoupper($request->method());
+		if (in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
 			return true;
 		}
 

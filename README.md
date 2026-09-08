@@ -121,6 +121,17 @@ $route->middleware(RequestIdMiddleware::class);
 
 `Pipeline` executes middleware in declared order and terminates at the route handler. Middleware should return a response and avoid hidden global state.
 
+The dispatcher can handle CORS preflight requests. Origins are denied by default and must be configured explicitly:
+
+```php
+$dispatcher = new Dispatcher(
+    $router,
+    allowedOrigins: ['https://app.example']
+);
+```
+
+An allowed `OPTIONS` request returns `204` with explicit `Access-Control-Allow-*` headers. Wildcard origins are not added automatically when credentials are enabled.
+
 ## Sessions and CSRF
 
 `SessionStoreInterface` supports get, set, has and remove. `PhpSessionStore` adapts PHP sessions. `CsrfTokenManager` creates, renders and validates CSRF tokens:
@@ -134,7 +145,7 @@ if (!$csrf->validateRequest($request)) {
 }
 ```
 
-Production applications must configure secure cookie attributes, HTTPS, session rotation and storage appropriate for their deployment. CSRF protects state-changing browser requests; API authentication requires a separate policy.
+Production applications must configure secure cookie attributes, HTTPS, session rotation and storage appropriate for their deployment. `PhpSessionStore::configureSecureDefaults()` enables `Secure`, `HttpOnly` and `SameSite=Lax` defaults. CSRF protects state-changing browser requests; API authentication requires a separate policy.
 
 ## Error behavior
 
@@ -169,6 +180,14 @@ $response->send();
 ```
 
 ## Current production checklist
+
+The current hardening layer provides:
+
+- explicit CORS origins and preflight responses;
+- trusted host and forwarded-host validation;
+- request method, URI, header and body-size validation;
+- secure session cookie defaults and session rotation;
+- in-memory rate limiting for a process.
 
 Before Velt HTTP is considered stable, the project is completing:
 

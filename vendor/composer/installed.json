@@ -1746,6 +1746,70 @@
                 }
             ],
             "install-path": "../theseer/tokenizer"
+        },
+        {
+            "name": "velt/kernel",
+            "version": "dev-main",
+            "version_normalized": "dev-main",
+            "dist": {
+                "type": "path",
+                "url": "../veltphp-kernel",
+                "reference": "de9586699b74cf564a46bdbcd83af5f9c98e6cfc"
+            },
+            "require": {
+                "php": "^8.2"
+            },
+            "require-dev": {
+                "friendsofphp/php-cs-fixer": "^3.95",
+                "phpstan/phpstan": "^2.2",
+                "phpunit/phpunit": "^11.0",
+                "rector/rector": "^2.4"
+            },
+            "type": "library",
+            "installation-source": "dist",
+            "autoload": {
+                "psr-4": {
+                    "Velt\\Kernel\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Velt\\Kernel\\Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "phpunit"
+                ],
+                "analyse": [
+                    "phpstan analyse"
+                ],
+                "cs:check": [
+                    "php-cs-fixer fix --dry-run --diff"
+                ],
+                "cs:fix": [
+                    "php-cs-fixer fix"
+                ],
+                "rector:dry-run": [
+                    "rector process --dry-run"
+                ],
+                "rector:fix": [
+                    "rector process"
+                ],
+                "quality": [
+                    "@analyse",
+                    "@cs:check"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Core kernel contracts and foundation for the Velt framework.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            },
+            "install-path": "../velt/kernel"
         }
     ],
     "dev": true,

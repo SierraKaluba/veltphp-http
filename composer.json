@@ -15,9 +15,20 @@
   },
   "require": {
     "php": "^8.2",
-    "velt/kernel": "^0.1.0"
+    "velt/kernel": "dev-main"
   },
   "require-dev": {
     "phpunit/phpunit": "^10.0"
-  }
+  },
+  "repositories": [
+    {
+      "type": "path",
+      "url": "../veltphp-kernel",
+      "options": {
+        "symlink": true
+      }
+    }
+  ],
+  "minimum-stability": "dev",
+  "prefer-stable": true
 }

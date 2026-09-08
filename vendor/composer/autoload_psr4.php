@@ -6,6 +6,7 @@ $vendorDir = dirname(__DIR__);
 $baseDir = dirname($vendorDir);
 
 return array(
+    'Velt\\Kernel\\' => array($vendorDir . '/velt/kernel/src'),
     'Velt\\Http\\Tests\\' => array($baseDir . '/tests/Http'),
     'Velt\\Http\\' => array($baseDir . '/src/Http'),
     'PhpParser\\' => array($vendorDir . '/nikic/php-parser/lib/PhpParser'),

@@ -46,6 +46,16 @@ class CsrfTokenManagerTest extends TestCase
 
 		$this->assertFalse($manager->validateRequest($request));
 	}
+
+	public function testValidatesStateChangingMethods(): void
+	{
+		$store = new ArraySessionStore();
+		$manager = new CsrfTokenManager($store);
+		$token = $manager->token();
+
+		$request = new Request('PUT', '/submit', [], ['_csrf_token' => $token]);
+		$this->assertTrue($manager->validateRequest($request));
+	}
 }
 
 class ArraySessionStore implements SessionStoreInterface
@@ -71,5 +81,10 @@ class ArraySessionStore implements SessionStoreInterface
 	public function remove(string $key): void
 	{
 		unset($this->data[$key]);
+	}
+
+	public function rotate(): void
+	{
+		$this->data = [];
 	}
 }

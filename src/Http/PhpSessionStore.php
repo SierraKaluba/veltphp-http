@@ -33,6 +33,31 @@ class PhpSessionStore implements SessionStoreInterface
         unset($_SESSION[$key]);
     }
 
+    public function configureSecureDefaults(bool $secure = true, bool $httpOnly = true, string $sameSite = 'Lax', int $ttl = 1800): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        session_set_cookie_params([
+            'lifetime' => $ttl,
+            'path' => '/',
+            'domain' => '',
+            'secure' => $secure,
+            'httponly' => $httpOnly,
+            'samesite' => $sameSite,
+        ]);
+
+        $this->ensureStarted();
+    }
+
+    public function rotate(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+    }
+
     private function ensureStarted(): void
     {
         if (session_status() !== PHP_SESSION_ACTIVE) {

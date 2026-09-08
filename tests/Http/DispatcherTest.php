@@ -110,6 +110,106 @@ class DispatcherTest extends TestCase
 		$this->assertSame(404, $response->status());
 		$this->assertSame('application/json', $response->headers()['Content-Type']);
 	}
+
+	public function testApiErrorUsesStructuredEnvelope(): void
+	{
+		$router = new Router();
+		$dispatcher = new Dispatcher($router);
+
+		$response = $dispatcher->dispatch(new Request('GET', '/api/missing'));
+		$body = $response->body();
+
+		$this->assertStringContainsString('"success":false', $body);
+		$this->assertStringContainsString('"message":"Not Found"', $body);
+	}
+
+	public function testDispatchHandlesCorsPreflightForAllowedOrigin(): void
+	{
+		$router = new Router();
+		$router->get('/api/items', static fn (): array => ['ok' => true]);
+		$dispatcher = new Dispatcher($router, null, null, null, ['https://app.example']);
+
+		$request = new Request(
+			'OPTIONS',
+			'/api/items',
+			[],
+			[],
+			['HTTP_ORIGIN' => 'https://app.example'],
+			['origin' => 'https://app.example']
+		);
+
+		$response = $dispatcher->dispatch($request);
+
+		$this->assertSame(204, $response->status());
+		$this->assertSame('https://app.example', $response->headers()['Access-Control-Allow-Origin'] ?? '');
+	}
+
+	public function testDispatchRejectsCorsOriginByDefault(): void
+	{
+		$router = new Router();
+		$router->get('/api/items', static fn (): array => ['ok' => true]);
+		$dispatcher = new Dispatcher($router);
+
+		$request = new Request(
+			'OPTIONS',
+			'/api/items',
+			[],
+			[],
+			['HTTP_ORIGIN' => 'https://evil.example'],
+			['origin' => 'https://evil.example']
+		);
+
+		$response = $dispatcher->dispatch($request);
+
+		$this->assertSame(403, $response->status());
+	}
+
+	public function testDispatcherRejectsMalformedRequestBeforeRouting(): void
+	{
+		$router = new Router();
+		$router->get('/safe', static fn (): string => 'ok');
+		$dispatcher = new Dispatcher($router);
+
+		$response = $dispatcher->dispatch(new Request('GET', "/bad\r\nX-Test: evil"));
+
+		$this->assertSame(400, $response->status());
+	}
+
+	public function testDispatcherAppliesRateLimit(): void
+	{
+		$router = new Router();
+		$router->get('/limited', static fn (): string => 'ok');
+		$dispatcher = new Dispatcher(
+			$router,
+			null,
+			null,
+			null,
+			[],
+			new \Velt\Http\RateLimiter(1, 60)
+		);
+
+		$request = new Request('GET', '/limited', [], [], ['REMOTE_ADDR' => '192.0.2.10']);
+		$this->assertSame(200, $dispatcher->dispatch($request)->status());
+		$this->assertSame(429, $dispatcher->dispatch($request)->status());
+	}
+
+	public function testDispatcherRejectsCorsOnNormalRequestWhenNotConfigured(): void
+	{
+		$router = new Router();
+		$router->get('/api/items', static fn (): array => ['ok' => true]);
+		$dispatcher = new Dispatcher($router);
+
+		$request = new Request(
+			'GET',
+			'/api/items',
+			[],
+			[],
+			[],
+			['origin' => 'https://evil.example']
+		);
+
+		$this->assertSame(403, $dispatcher->dispatch($request)->status());
+	}
 }
 
 class FakeContainer implements ContainerInterface

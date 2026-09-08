@@ -14,6 +14,7 @@ class ComposerStaticInitab35c2ddf11a17c8cd447778df938f8b
     public static $prefixLengthsPsr4 = array (
         'V' =>
         array (
+            'Velt\\Kernel\\' => 12,
             'Velt\\Http\\Tests\\' => 16,
             'Velt\\Http\\' => 10,
         ),
@@ -28,6 +29,10 @@ class ComposerStaticInitab35c2ddf11a17c8cd447778df938f8b
     );
 
     public static $prefixDirsPsr4 = array (
+        'Velt\\Kernel\\' =>
+        array (
+            0 => __DIR__ . '/..' . '/velt/kernel/src',
+        ),
         'Velt\\Http\\Tests\\' =>
         array (
             0 => __DIR__ . '/../..' . '/tests/Http',

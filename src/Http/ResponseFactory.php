@@ -68,20 +68,48 @@ class ResponseFactory
 			]);
 
 			if ($isApiRoute) {
-				return JsonResponse::json($payload, $status);
+				return JsonResponse::json([
+					'success' => false,
+					'error' => [
+						'code' => $payload['code'] ?? 'http_error',
+						'message' => $payload['message'] ?? $message,
+					],
+				], $status);
 			}
 
 			if (isset($payload['message']) && is_string($payload['message'])) {
 				$message = $payload['message'];
 			}
 		} elseif ($isApiRoute) {
-			return JsonResponse::json(['error' => $message], $status);
+			return JsonResponse::json([
+				'success' => false,
+				'error' => [
+					'code' => $this->normalizeErrorCode($status),
+					'message' => $message,
+				],
+			], $status);
 		}
 
 		$safeMessage = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
 		$html = '<h1>' . $status . '</h1><p>' . $safeMessage . '</p>';
 
 		return Response::html($html, $status);
+	}
+
+	private function normalizeErrorCode(int $status): string
+	{
+		return match ($status) {
+			400 => 'bad_request',
+			401 => 'unauthorized',
+			403 => 'forbidden',
+			404 => 'resource_not_found',
+			405 => 'method_not_allowed',
+			413 => 'payload_too_large',
+			419 => 'csrf_token_mismatch',
+			429 => 'too_many_requests',
+			500 => 'server_error',
+			default => 'http_error',
+		};
 	}
 
 	private function defaultMessage(int $status): string
